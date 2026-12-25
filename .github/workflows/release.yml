@@ -9,14 +9,41 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  # Publishing waits for this, so a tag cannot ship a build that fails the
+  # tests. Releases use the current stable Go, not the go.mod minimum, so
+  # binaries pick up compiler and standard library security fixes.
+  test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
+          check-latest: true
+
+      - name: Verify modules
+        run: go mod verify
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Vulnerability check
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
 
       - name: Build binaries
         run: |
@@ -32,7 +59,7 @@ jobs:
           GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o dist/skill-editor-windows-amd64.exe .
 
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           generate_release_notes: true
           files: dist/*
